@@ -67,5 +67,9 @@
     "one": "%1 light",
     "other": "%1 lights"
   },
-  "popupHintRooms": "Right-click a room for its single lights, right-click the icon to open HomeView"
+  "popupHintRooms": "Right-click a room for its single lights, right-click the icon to open HomeView",
+  "addHome": "Add home",
+  "addHomeHint": "Its address and token go in HomeView",
+  "newHome": "New home",
+  "notSetUp": "Not set up yet"
 }

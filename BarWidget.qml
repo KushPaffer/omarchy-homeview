@@ -35,6 +35,25 @@ Panel {
   property string sectionsKey: ""
   // The room whose single lights are open below its tiles.
   property string expanded: ""
+  // Every Home Assistant HomeView knows; the list opens from the title.
+  readonly property var homes: info && Array.isArray(info.homes) ? info.homes : []
+  readonly property var currentHome: homes.find(function(h) { return h.current }) || null
+  property bool homesOpen: false
+  function switchHome(id) {
+    root.homesOpen = false
+    if (root.currentHome && root.currentHome.id === id) return
+    root.stopEditing()
+    root.expanded = ""
+    root.info = null
+    root.optimistic = ({})
+    root.run(["homes", "use", id])
+  }
+  function addHome() {
+    root.homesOpen = false
+    root.run(["homes", "add"])
+    // Its address and token are entered in the window.
+    root.openApp()
+  }
   onTilesChanged: {
     const byId = {}, index = {}
     root.tiles.forEach(function(t, i) { byId[t.id] = t; index[t.id] = i })
@@ -260,6 +279,7 @@ Panel {
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
     } else {
       stopEditing()
+      root.homesOpen = false
     }
   }
 
@@ -381,6 +401,7 @@ Panel {
         if (t === "r" || t === "R") root.refresh()
         else if (t === "o" || t === "O") root.openApp()
         else if ((t === "e" || t === "E") && root.online) root.editing ? root.stopEditing() : root.editing = true
+        else if ((t === "h" || t === "H") && root.homes.length > 0) root.homesOpen = !root.homesOpen
       }
 
       function focusSearch() { if (searchLoader.item) searchLoader.item.forceActiveFocus() }
@@ -403,12 +424,26 @@ Panel {
           PanelHero {
             id: hero
             width: parent.width
-            title: root.info && root.info.locationName ? root.info.locationName : "Home Assistant"
+            // The arrow says the title opens the list of homes.
+            title: (root.currentHome && root.currentHome.title ? root.currentHome.title
+                    : root.info && root.info.locationName ? root.info.locationName : "Home Assistant")
+                   + (root.homes.length > 0 ? (root.homesOpen ? "  \u25B4" : "  \u25BE") : "")
             detail: root.level === "ok" ? (root.onCount > 0 ? strings.tn("onCount", root.onCount).arg(root.num(root.onCount, 0)) : strings.t("allOff"))
                                         : strings.t("level." + root.level)
             meta: root.online && root.info.version ? "Home Assistant " + root.info.version : ""
             foreground: root.fg
             fontFamily: root.fontFamily
+            // A click on the house or the name opens the list of homes; the
+            // buttons on the right keep their own clicks.
+            MouseArea {
+              x: 0
+              y: 0
+              width: hero.width - hero.trailingInset
+              height: hero.height
+              enabled: root.homes.length > 0
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.homesOpen = !root.homesOpen
+            }
             iconComponent: Component {
               HouseGlyph {
                 width: Style.font.display
@@ -438,6 +473,24 @@ Panel {
                   onClicked: root.openApp()
                 }
               }
+            }
+          }
+
+          // The list of homes, under the title that opens it.
+          Column {
+            visible: root.homesOpen
+            width: parent.width
+            spacing: Style.space(2)
+            Repeater {
+              model: root.homesOpen ? root.homes : []
+              HomeRow {
+                required property var modelData
+                home: modelData
+              }
+            }
+            HomeRow {
+              home: ({ id: "", title: strings.t("addHome"), host: strings.t("addHomeHint") })
+              adder: true
             }
           }
 
@@ -832,6 +885,72 @@ Panel {
   }
 
   // One entity in the add list; a check shows it is already a tile.
+  component HomeRow: Rectangle {
+    id: hr
+    property var home: ({})
+    property bool adder: false
+    readonly property bool current: hr.home.current === true
+    width: parent ? parent.width : 0
+    height: Style.space(40)
+    radius: Style.cornerRadius
+    color: hrArea.containsMouse ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
+         : hr.current ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10) : "transparent"
+    Behavior on color { ColorAnimation { duration: Style.duration(180) } }
+    Row {
+      anchors.fill: parent
+      anchors.leftMargin: Style.space(8)
+      anchors.rightMargin: Style.space(8)
+      spacing: Style.space(8)
+      Text {
+        id: hrGlyph
+        anchors.verticalCenter: parent.verticalCenter
+        text: hr.adder ? "\u{F0415}" : "\u{F02DC}"
+        color: hr.current ? root.accent : root.fg
+        font.family: root.glyphFont
+        font.pixelSize: Style.font.subtitle
+      }
+      Column {
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width - hrGlyph.width - hrMark.width - parent.spacing * 2
+        Text {
+          width: parent.width
+          textFormat: Text.PlainText
+          text: String(hr.home.title || hr.home.host || strings.t("newHome"))
+          color: hr.current ? root.accent : root.fg
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          font.bold: hr.current
+          elide: Text.ElideRight
+        }
+        Text {
+          width: parent.width
+          visible: text !== ""
+          textFormat: Text.PlainText
+          text: hr.adder ? String(hr.home.host) : String(hr.home.host || strings.t("notSetUp"))
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideMiddle
+        }
+      }
+      Text {
+        id: hrMark
+        anchors.verticalCenter: parent.verticalCenter
+        text: hr.current ? "\u{F012C}" : ""
+        color: root.accent
+        font.family: root.glyphFont
+        font.pixelSize: Style.font.body
+      }
+    }
+    MouseArea {
+      id: hrArea
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: hr.adder ? root.addHome() : root.switchHome(hr.home.id)
+    }
+  }
+
   component EntityRow: Rectangle {
     id: er
     property var entity: ({})

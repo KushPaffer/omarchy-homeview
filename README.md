@@ -15,13 +15,13 @@ window.
 
 The icon reads Home Assistant through the HomeView app, so install that
 first and connect Home Assistant in its window. This builds release
-[v0.2.0](https://github.com/KushPaffer/homeview/releases/tag/v0.2.0) at its
+[v0.3.0](https://github.com/KushPaffer/homeview/releases/tag/v0.3.0) at its
 exact commit, and stops before building if that checkout fails, so what you
 build is what was reviewed:
 
 ```sh
 git clone https://github.com/KushPaffer/homeview &&
-  git -C homeview checkout --detach 5425086539424499b6e523bbce42d176e878d940 &&
+  git -C homeview checkout --detach de6d4961d1f326b45a6ed69d6aa1778d46d562c4 &&
   homeview/bin/install
 ```
 
@@ -44,6 +44,9 @@ Details are in the
 - Right-click a room's lights (a Hue room or light group) for its single
   lights.
 - The pencil edits the bar's tiles: add, remove, and reorder them.
+- With several Home Assistants (home, office), click the title for the
+  list of homes and switch; HomeView's window follows. *Add home* opens
+  HomeView to enter the new one's address and token.
 
 The icon asks `homeview status --json --view popup` every 20 seconds, and
 every 3 seconds while its view is open. Its input is capped at 4 MiB.

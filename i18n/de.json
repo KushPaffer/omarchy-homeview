@@ -67,5 +67,9 @@
     "one": "%1 Lampe",
     "other": "%1 Lampen"
   },
-  "popupHintRooms": "Rechtsklick auf einen Raum zeigt die einzelnen Lampen, Rechtsklick aufs Icon öffnet HomeView"
+  "popupHintRooms": "Rechtsklick auf einen Raum zeigt die einzelnen Lampen, Rechtsklick aufs Icon öffnet HomeView",
+  "addHome": "Zuhause hinzufügen",
+  "addHomeHint": "Adresse und Token trägst du in HomeView ein",
+  "newHome": "Neues Zuhause",
+  "notSetUp": "Noch nicht eingerichtet"
 }
