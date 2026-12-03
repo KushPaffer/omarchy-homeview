@@ -71,5 +71,7 @@
   "addHome": "Zuhause hinzufügen",
   "addHomeHint": "Adresse und Token trägst du in HomeView ein",
   "newHome": "Neues Zuhause",
-  "notSetUp": "Noch nicht eingerichtet"
+  "notSetUp": "Noch nicht eingerichtet",
+  "state.turningOn": "Schaltet ein…",
+  "state.turningOff": "Schaltet aus…"
 }

@@ -15,13 +15,13 @@ window.
 
 The icon reads Home Assistant through the HomeView app, so install that
 first and connect Home Assistant in its window. This builds release
-[v0.3.0](https://github.com/KushPaffer/homeview/releases/tag/v0.3.0) at its
+[v0.3.1](https://github.com/KushPaffer/homeview/releases/tag/v0.3.1) at its
 exact commit, and stops before building if that checkout fails, so what you
 build is what was reviewed:
 
 ```sh
 git clone https://github.com/KushPaffer/homeview &&
-  git -C homeview checkout --detach de6d4961d1f326b45a6ed69d6aa1778d46d562c4 &&
+  git -C homeview checkout --detach 14a9d01476fac6fd1d120eb4b15bf2eba0487ba2 &&
   homeview/bin/install
 ```
 

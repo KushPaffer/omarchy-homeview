@@ -71,5 +71,7 @@
   "addHome": "Add home",
   "addHomeHint": "Its address and token go in HomeView",
   "newHome": "New home",
-  "notSetUp": "Not set up yet"
+  "notSetUp": "Not set up yet",
+  "state.turningOn": "Turning on…",
+  "state.turningOff": "Turning off…"
 }

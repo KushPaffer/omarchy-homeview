@@ -105,7 +105,42 @@ Panel {
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   function num(v, d) { return Commons.I18n.formatNumber(v, d) }
-  function isOn(t) { return root.optimistic[t.id] !== undefined ? root.optimistic[t.id] : t.on === true }
+  function isOn(t) { return root.optimistic[t.id] !== undefined ? root.optimistic[t.id].on : t.on === true }
+  function isPending(t) { return root.optimistic[t.id] !== undefined }
+  function reportedOn(id) {
+    for (const t of root.tiles) {
+      if (t.id === id) return t.on === true
+      for (const m of (t.memberStates || [])) if (m.id === id) return m.on === true
+    }
+    return false
+  }
+  function markPending(id, on) {
+    const next = Object.assign({}, root.optimistic)
+    // from: what Home Assistant said at the click. If it already was the
+    // wanted state (a quick click back), an earlier call may still flip
+    // it, so only a later report or 6 seconds confirm it.
+    next[id] = { on: on, from: root.reportedOn(id), since: Date.now() }
+    root.optimistic = next
+  }
+  // Keeps a switched tile's new state until Home Assistant reports it (a
+  // Hue room can take seconds, and answers meanwhile still say the old
+  // state), or until 12 seconds have passed.
+  function prunePending() {
+    const actual = {}
+    root.tiles.forEach(function(t) {
+      actual[t.id] = t.on === true
+      ;(t.memberStates || []).forEach(function(m) { actual[m.id] = m.on === true })
+    })
+    const now = Date.now(), next = {}
+    let changed = false
+    for (const id in root.optimistic) {
+      const p = root.optimistic[id]
+      const confirmed = actual[id] === p.on && (p.from !== p.on || now - p.since > 6000)
+      if (!confirmed && now - p.since < 12000) next[id] = p
+      else changed = true
+    }
+    if (changed) root.optimistic = next
+  }
   function temp(v, unit) { return root.num(v, Math.round(v) === v ? 0 : 1) + " " + (unit || "°C") }
 
   function stateText(t) {
@@ -113,6 +148,7 @@ Panel {
     const s = t.state, dc = t.deviceClass || "", on = root.isOn(t)
     if (s === "unavailable") return strings.t("state.unavailable")
     if (s === "unknown" && t.kind !== "action") return strings.t("state.unknown")
+    if (root.isPending(t)) return on ? strings.t("state.turningOn") : strings.t("state.turningOff")
     switch (t.kind) {
     case "toggle":
       if (t.domain === "light" && on && t.dimmable && root.optimistic[t.id] === undefined) return root.num(t.brightness, 0) + " %"
@@ -207,10 +243,13 @@ Panel {
       root.ran = t.id
       ranTimer.restart()
     }
+    // Sent as the state it should end in, judged by what the tile shows,
+    // so a quick second click switches back instead of toggling twice.
     if (t.kind === "toggle" || t.kind === "climate") {
-      const next = Object.assign({}, root.optimistic)
-      next[t.id] = !root.isOn(t)
-      root.optimistic = next
+      const target = !root.isOn(t)
+      root.markPending(t.id, target)
+      root.run(["call", t.id, target ? "on" : "off"])
+      return
     }
     root.run(["call", t.id, action])
   }
@@ -298,10 +337,8 @@ Panel {
         } catch (e) {
           root.info = null
         }
-        if (!runner.running && root.queue.length === 0) {
-          root.optimistic = ({})
-          if (!sendTargets.running) root.targets = ({})
-        }
+        root.prunePending()
+        if (!runner.running && root.queue.length === 0 && !sendTargets.running) root.targets = ({})
       }
     }
     onExited: function(code) {
@@ -868,9 +905,7 @@ Panel {
         integer: true
         value: root.isOn(pt.tile) ? (pt.tile.brightness || 0) : 0
         onReleased: function(v) {
-          const next = Object.assign({}, root.optimistic)
-          next[pt.tile.id] = v > 0
-          root.optimistic = next
+          if ((v > 0) !== root.reportedOn(pt.tile.id)) root.markPending(pt.tile.id, v > 0)
           root.run(["call", pt.tile.id, "brightness", String(Math.round(v))])
         }
       }
@@ -1092,9 +1127,7 @@ Panel {
         integer: true
         value: mr.on ? (mr.light.brightness || 0) : 0
         onReleased: function(v) {
-          const next = Object.assign({}, root.optimistic)
-          next[mr.light.id] = v > 0
-          root.optimistic = next
+          if ((v > 0) !== root.reportedOn(mr.light.id)) root.markPending(mr.light.id, v > 0)
           root.run(["call", mr.light.id, "brightness", String(Math.round(v))])
         }
       }
