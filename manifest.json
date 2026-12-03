@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "kushpaffer.homeview",
   "name": "HomeView",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "author": "kushpaffer",
   "description": "House icon for your Home Assistant: fills with the accent color while something is on, a click opens your picked tiles by room to switch lights (each light of a room on right-click), thermostats, covers, and more, and a right-click opens HomeView.",
   "kinds": [

@@ -37,16 +37,41 @@ Panel {
   property string expanded: ""
   // Every Home Assistant HomeView knows; the list opens from the title.
   readonly property var homes: info && Array.isArray(info.homes) ? info.homes : []
-  readonly property var currentHome: homes.find(function(h) { return h.current }) || null
+  readonly property var currentHome: homes.find(function(h) { return h.id === root.homeId })
+                                    || homes.find(function(h) { return h.current }) || null
   property bool homesOpen: false
+  // The home everything here belongs to. Reads and commands name it with
+  // --home, and answers for another home are dropped, so after a switch
+  // nothing meant for the old home reaches the new one or the other way
+  // round. generation counts switches; a read started before one is stale.
+  property string homeId: ""
+  property int generation: 0
+  // Our own switch is on its way until `homes use` has run; only reads that
+  // start after that may follow a switch made in the window.
+  property bool switchPending: false
+  property double switchDoneAt: 0
   function switchHome(id) {
     root.homesOpen = false
-    if (root.currentHome && root.currentHome.id === id) return
+    if (root.homeId === id) return
+    root.leaveHome(id)
+    root.switchPending = true
+    root.run(["homes", "use", id])
+  }
+  function leaveHome(id) {
+    root.generation++
+    root.homeId = id
+    // Whatever was waiting for the old home goes: queued commands,
+    // thermostat targets, an armed unlock, switched states, the picker.
+    root.queue = []
+    sendTargets.stop()
+    root.targets = ({})
+    root.armedLock = ""
+    root.ran = ""
+    root.optimistic = ({})
+    root.entities = []
     root.stopEditing()
     root.expanded = ""
     root.info = null
-    root.optimistic = ({})
-    root.run(["homes", "use", id])
   }
   function addHome() {
     root.homesOpen = false
@@ -269,6 +294,9 @@ Panel {
   // homeview commands run one after another; the tiles refresh after the last.
   property var queue: []
   function run(args) {
+    // Commands about tiles and devices are bound to the home they came from.
+    if (root.homeId !== "" && ["call", "tiles", "entities"].indexOf(args[0]) >= 0)
+      args = args.concat(["--home", root.homeId])
     root.queue = root.queue.concat([args])
     if (!runner.running) root.runNext()
   }
@@ -280,8 +308,13 @@ Panel {
   }
 
   function refresh() {
-    if (!reader.running) reader.running = true
-    else root.refreshAgain = true
+    if (!reader.running) {
+      reader.generation = root.generation
+      reader.startedAt = Date.now()
+      reader.running = true
+    } else {
+      root.refreshAgain = true
+    }
   }
   property bool refreshAgain: false
 
@@ -294,7 +327,10 @@ Panel {
 
   function startAdding() {
     root.adding = true
-    if (!entityReader.running) entityReader.running = true
+    if (!entityReader.running) {
+      entityReader.generation = root.generation
+      entityReader.running = true
+    }
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.focusSearch() })
   }
   function stopEditing() {
@@ -327,13 +363,33 @@ Panel {
   // collected. 127 means homeview isn't installed.
   Process {
     id: reader
-    command: ["sh", "-c", "command -v homeview >/dev/null || exit 127; homeview status --json --view popup | head -c 4194304"]
+    property int generation: 0
+    property double startedAt: 0
+    // The home is passed as an argument ($1), never spliced into the script.
+    command: ["sh", "-c", "command -v homeview >/dev/null || exit 127; homeview status --json --view popup ${1:+--home \"$1\"} | head -c 4194304", "sh", root.homeId]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        // Started before a switch: it describes the old home.
+        if (reader.generation !== root.generation) { root.refreshAgain = true; return }
         try {
-          root.info = JSON.parse(String(text || "").trim().split("\n").pop())
+          const answer = JSON.parse(String(text || "").trim().split("\n").pop())
+          if (root.homeId !== "" && answer.home !== undefined && answer.home !== root.homeId) {
+            root.refreshAgain = true
+            return
+          }
+          root.info = answer
+          if (root.homeId === "" && typeof answer.home === "string") root.homeId = answer.home
           root.missing = false
+          // Another home was picked in the window: follow it, once nothing
+          // for this one is still on its way.
+          const picked = Array.isArray(answer.homes) ? answer.homes.find(function(h) { return h.current }) : null
+          if (picked && picked.id !== root.homeId && !root.switchPending && reader.startedAt > root.switchDoneAt
+              && root.queue.length === 0 && !runner.running) {
+            root.leaveHome(picked.id)
+            root.refreshAgain = true
+            return
+          }
         } catch (e) {
           root.info = null
         }
@@ -349,10 +405,12 @@ Panel {
 
   Process {
     id: entityReader
-    command: ["sh", "-c", "homeview entities --json | head -c 8388608"]
+    property int generation: 0
+    command: ["sh", "-c", "homeview entities --json ${1:+--home \"$1\"} | head -c 8388608", "sh", root.homeId]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        if (entityReader.generation !== root.generation) return
         try {
           const list = JSON.parse(String(text || "").trim())
           root.entities = Array.isArray(list) ? list.slice(0, 5000) : []
@@ -365,7 +423,13 @@ Panel {
 
   Process {
     id: runner
-    onExited: root.runNext()
+    onExited: {
+      if (runner.command[1] === "homes" && runner.command[2] === "use") {
+        root.switchPending = false
+        root.switchDoneAt = Date.now()
+      }
+      root.runNext()
+    }
   }
 
   Timer {
