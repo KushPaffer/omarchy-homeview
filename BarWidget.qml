@@ -871,7 +871,10 @@ Panel {
     property var neighbors: []
     readonly property int position: root.tileIndex[tile.id] === undefined ? 0 : root.tileIndex[tile.id]
     readonly property int place: neighbors.indexOf(tile.id)
-    readonly property bool hasMembers: !!tile.memberStates && tile.memberStates.length > 0
+    // Counted once here: while Home Assistant's answer is being swapped in, a
+    // tile can briefly lack memberStates, and the text below must not trip on it.
+    readonly property int memberCount: tile && Array.isArray(tile.memberStates) ? tile.memberStates.length : 0
+    readonly property bool hasMembers: memberCount > 0
     readonly property bool on: (root.isOn(tile) || root.ran === tile.id) && tile.available === true
     readonly property bool clickable: root.editing || root.primaryAction(tile) !== ""
     readonly property bool dimmable: !root.editing && tile.domain === "light" && tile.dimmable === true && tile.available === true
@@ -941,7 +944,7 @@ Panel {
             textFormat: Text.PlainText
             // The room too, since several things are often called the same.
             text: root.ran === pt.tile.id ? strings.t("state.activated")
-                : root.stateText(pt.tile) + (pt.hasMembers ? " · " + strings.tn("lights", pt.tile.memberStates.length).arg(root.num(pt.tile.memberStates.length, 0)) : "")
+                : root.stateText(pt.tile) + (pt.hasMembers ? " · " + strings.tn("lights", pt.memberCount).arg(root.num(pt.memberCount, 0)) : "")
             color: pt.on || root.armedLock === pt.tile.id ? root.accent : root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
